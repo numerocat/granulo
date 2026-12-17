@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import time
 import unicodedata
@@ -44,6 +45,7 @@ from .export import build_bundle, project_csv, workbook_bytes
 from .imaging import UnsupportedImage, encode_labels_png, load_image, suggest_exclusions
 from .report import render_report, report_thumbnails
 from .scale import (
+    EllipseCandidate,
     ScaleRef,
     aruco_ref_from_corners,
     detect_aruco,
@@ -51,6 +53,7 @@ from .scale import (
     edge_refs,
     line_ref,
     snap_sphere,
+    sphere_at,
     sphere_ref,
 )
 from .schemas import (
@@ -58,6 +61,7 @@ from .schemas import (
     AnalysisOut,
     AreaSuggestion,
     ArucoRefIn,
+    BallSizeIn,
     DefaultsIn,
     DefaultsOut,
     DetectIn,
@@ -647,19 +651,41 @@ def list_refs(image_id: int, session: SessionDep) -> list[ScaleRefOut]:
     return [ScaleRefOut.model_validate(r) for r in _rows(session, image_id)]
 
 
+def _clicked_ball(
+    session: Session, storage: Storage, im: Image, body: SphereRefIn, color: str
+) -> EllipseCandidate:
+    """The ball under a click; refused when there is none, or when it is a reference already."""
+    reach = min(body.reach_px, 0.05 * max(im.width, im.height))
+    c = sphere_at(_rgb(storage, im), body.cx, body.cy, color, reach)
+    if c is None:
+        raise ServiceError(
+            f"No {color} ball was found at this point. Click or tap the ball itself, or drag from its centre to its edge.",
+            422,
+        )
+    for r in _rows(session, im.id):
+        if r.kind == "sphere" and math.hypot(r.x - c.cx, r.y - c.cy) < c.major / 2:
+            raise ServiceError("This ball is already marked. Change its diameter under References.", 409)
+    return c
+
+
 @scale_router.post("/images/{image_id}/scale-refs", status_code=201)
 def add_ref(image_id: int, body: ScaleRefIn, session: SessionDep, storage: StorageDep) -> ScaleRefOut:
-    """Add a reference drawn in the photo (coordinates in photo pixels). It replaces the default scale."""
+    """Add a reference drawn in the photo (coordinates in photo pixels). It replaces the default scale.
+
+    A ball without a radius is one that was clicked: its outline is found by the ball colour in the settings.
+    """
     im = get_or_404(session, Image, image_id, "Photo")
     sc = settings_for(session, session.get(Project, im.project_id)).scale
     try:
         if isinstance(body, SphereRefIn):
             d = body.diameter_m or sc.sphere_diameter_m
-            if body.snap:
+            if body.radius_px is None:
+                c = _clicked_ball(session, storage, im, body, sc.sphere_color)
+            elif body.snap:
                 c = snap_sphere(_rgb(storage, im), body.cx, body.cy, body.radius_px)
             else:
                 c = None
-            if c is not None and c.refined:
+            if c is not None and (c.refined or body.radius_px is None):
                 ref = sphere_ref(c.cx, c.cy, c.minor, d, major_px=c.major, angle=c.angle, source="manual")
                 ref.meta["snapped"] = True
             else:
@@ -675,6 +701,8 @@ def add_ref(image_id: int, body: ScaleRefIn, session: SessionDep, storage: Stora
         else:
             assert isinstance(body, ManualRefIn)
             ref = ScaleRef("manual", body.x, body.y, body.k, meta={"source": "manual"})
+    except ServiceError:
+        raise
     except ValueError as exc:
         raise ServiceError(str(exc), 422) from exc
     drop_default_refs(session, im.id)
@@ -706,6 +734,26 @@ def set_scale_by_hand(image_id: int, body: ScaleByHandIn, session: SessionDep) -
     sync_object_exclusions(session, im)
     session.commit()
     return scale_field_out(session, im)
+
+
+@scale_router.patch("/scale-refs/{ref_id}")
+def set_ball_size(ref_id: int, body: BallSizeIn, session: SessionDep) -> list[ScaleRefOut]:
+    """Set the real diameter of a ball, or of every ball of the photo. Returns the balls changed.
+
+    The scale follows at once. Detections already made keep the scale they were measured with.
+    """
+    row = get_or_404(session, ScaleRefRow, ref_id, "Scale reference")
+    if row.kind != "sphere":
+        raise ServiceError("Only a ball has a diameter.", 422)
+    rows = [r for r in _rows(session, row.image_id) if r.kind == "sphere"] if body.all_balls else [row]
+    for r in rows:
+        r.k = r.meta["minor_px"] / body.diameter_m
+        r.meta = {**r.meta, "diameter_m": body.diameter_m}
+        session.add(r)
+    session.commit()
+    for r in rows:
+        session.refresh(r)
+    return [ScaleRefOut.model_validate(r) for r in rows]
 
 
 @scale_router.delete("/scale-refs/{ref_id}", status_code=204)

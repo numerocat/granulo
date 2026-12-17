@@ -423,6 +423,16 @@ export function useAddRef(imageId: number) {
   });
 }
 
+/** Change the real diameter of a placed ball, or of every ball of the photo. */
+export function useBallSize(imageId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: Schemas["BallSizeIn"] & { id: number }) =>
+      unwrap(api.PATCH("/api/v1/scale-refs/{ref_id}", { params: { path: { ref_id: id } }, body })),
+    onSuccess: () => invalidateScale(qc, imageId),
+  });
+}
+
 export function useDeleteRef(imageId: number) {
   const qc = useQueryClient();
   return useMutation({

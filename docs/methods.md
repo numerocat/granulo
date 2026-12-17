@@ -80,6 +80,12 @@ with the scale guide (bars of one real length and ball-sized circles drawn at fi
 the balls, or by setting the two scene widths by hand in the Scale step. A real reference drawn or found later
 replaces the default scale.
 
+**Marking balls.** In the Scale step a click on a ball finds its outline by the ball colour of the settings, as the
+automatic search does; nothing is added where there is no ball of that colour. A circle drawn from the centre of a
+ball to its edge is fitted to the ball's outline, whatever its colour. Every ball has its own diameter *D*, which can
+be changed later: *k* follows at once, while a finished detection keeps the scale it was measured with until the photo
+is detected again.
+
 ### 3.2 Scale field
 
 In an oblique photo the scale changes across the image. For a planar muckpile surface seen by a pinhole camera, the

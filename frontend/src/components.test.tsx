@@ -6,6 +6,7 @@ import { useJobEvents } from "./api";
 import { GradingChart, type GradingChartProps } from "./charts";
 import { ProjectExports } from "./components";
 import { theme } from "./lib";
+import { BallSize } from "./workspace/ScaleStep";
 
 const renderExports = (ready: boolean) =>
   render(
@@ -38,6 +39,43 @@ describe("ProjectExports", () => {
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByRole("button", { name: /report/i }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: /export/i }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("BallSize", () => {
+  const renderSize = (units: "mm" | "in" = "mm") => {
+    const onSave = vi.fn();
+    render(
+      <MantineProvider theme={theme}>
+        <BallSize n={1} diameterM={0.25} units={units} onSave={onSave} />
+      </MantineProvider>,
+    );
+    return { onSave, field: screen.getByRole("textbox", { name: "Diameter of ball 1" }) as HTMLInputElement };
+  };
+
+  it("saves a new diameter in metres when the field is left, and only then", () => {
+    const { onSave, field } = renderSize();
+    expect(field.value).toBe("250 mm");
+    fireEvent.change(field, { target: { value: "300" } });
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(0.3);
+  });
+
+  it("takes inches", () => {
+    const { onSave, field } = renderSize("in");
+    fireEvent.change(field, { target: { value: "10" } });
+    fireEvent.blur(field);
+    expect(onSave.mock.calls[0][0]).toBeCloseTo(0.254);
+  });
+
+  it("goes back to the saved diameter when left empty, and saves nothing unchanged", () => {
+    const { onSave, field } = renderSize();
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.blur(field);
+    expect(field.value).toBe("250 mm");
+    fireEvent.blur(field);
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
 

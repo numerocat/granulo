@@ -404,6 +404,18 @@ def detect_spheres(
     return cands
 
 
+def sphere_at(
+    rgb: np.ndarray, x: float, y: float, color: str = "magenta", reach_px: float = 0.0
+) -> EllipseCandidate | None:
+    """The ball of the given colour at a clicked point, or at most ``reach_px`` outside its edge; None if there is none."""
+    best, best_gap = None, float(reach_px)
+    for c in detect_spheres(rgb, color, max_count=1000, refine=False):
+        gap = max(math.hypot(c.cx - x, c.cy - y) - c.major / 2, 0.0)
+        if gap <= best_gap and (best is None or gap < best_gap):
+            best, best_gap = c, gap
+    return None if best is None else _refine(rgb, best)
+
+
 def sphere_ref(
     cx: float,
     cy: float,

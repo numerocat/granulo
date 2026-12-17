@@ -202,7 +202,12 @@ class SphereRefIn(BaseModel):
     kind: Literal["sphere"] = "sphere"
     cx: float
     cy: float
-    radius_px: Annotated[float, Field(gt=1)]
+    radius_px: Annotated[float | None, Field(gt=1)] = Field(
+        None, description="Radius of the drawn circle. Without it the ball at (cx, cy) is found by its colour"
+    )
+    reach_px: Annotated[float, Field(ge=0)] = Field(
+        0.0, description="Without a radius: how far outside the ball the point may be, in photo pixels"
+    )
     diameter_m: Annotated[float | None, Field(gt=0, le=5)] = Field(
         None, description="Default: project setting"
     )
@@ -234,6 +239,11 @@ class ArucoRefIn(BaseModel):
 
 
 ScaleRefIn = Annotated[SphereRefIn | LineRefIn | ManualRefIn | ArucoRefIn, Field(discriminator="kind")]
+
+
+class BallSizeIn(BaseModel):
+    diameter_m: Annotated[float, Field(gt=0, le=5)]
+    all_balls: bool = Field(False, description="Give every ball of the photo this diameter")
 
 
 class ScaleRefOut(_Out):

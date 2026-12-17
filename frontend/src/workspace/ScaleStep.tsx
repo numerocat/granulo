@@ -7,6 +7,8 @@ import {
   type ScaleRef,
   urls,
   useAddRef,
+  useAnalysis,
+  useBallSize,
   useDeleteRef,
   useDetectRefs,
   useScaleByHand,
@@ -26,7 +28,20 @@ import {
   type Units,
 } from "../lib";
 import { PhotoStage } from "./Stage";
-import { dist, edgeScale, GUIDE_ROWS, isTyping, kAtFn, niceLength, type Pt, type StepProps, useSkip, useTouch } from "./tools";
+import {
+  closeReach,
+  dist,
+  edgeScale,
+  GUIDE_ROWS,
+  isTyping,
+  kAtFn,
+  niceLength,
+  type Pt,
+  scaleChanged,
+  type StepProps,
+  useSkip,
+  useTouch,
+} from "./tools";
 
 type Tool = "ball" | "line" | "pan";
 type Meta = Record<string, unknown>;
@@ -34,8 +49,6 @@ type Meta = Record<string, unknown>;
 function refName(r: ScaleRef, units: Units): string {
   const m = r.meta as Meta;
   switch (r.kind) {
-    case "sphere":
-      return `Ball, ${size(Number(m.diameter_m), units)}`;
     case "line":
       return `Known length, ${Number(m.length_m).toFixed(2)} m`;
     case "aruco":
@@ -151,10 +164,37 @@ function FieldSummary({ field, units }: { field: ScaleField | undefined; units: 
   );
 }
 
+/** The diameter of a placed ball: saved with Enter or on leaving the field. */
+export function BallSize({ n, diameterM, units, onSave }: {
+  n: number;
+  diameterM: number;
+  units: Units;
+  onSave: (m: number) => void;
+}) {
+  const f = unitFactor(units);
+  const dec = units === "in" ? 2 : 0;
+  const shown = Number((diameterM * f).toFixed(dec));
+  const [draft, setDraft] = useState<number | string>(shown);
+  const save = () => {
+    const v = Number(draft);
+    if (!(v > 0)) setDraft(shown);
+    else if (v !== shown) onSave(v / f);
+  };
+  return (
+    <NumberInput className="ball-size" aria-label={`Diameter of ball ${n}`} suffix={` ${units}`} min={0} max={5 * f}
+      decimalScale={dec} clampBehavior="strict" hideControls value={draft} onChange={setDraft} onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }} />
+  );
+}
+
 export function ScaleStep({ image, field, settings, units, view, setView, go }: StepProps) {
   const { data: refs } = useScaleRefs(image.id);
   const add = useAddRef(image.id);
   const del = useDeleteRef(image.id);
+  const resize = useBallSize(image.id);
+  const { data: inUse } = useAnalysis(image.current_analysis_id);
   const detect = useDetectRefs(image.id);
   const byHand = useScaleByHand(image.id);
   const { skip, busy: skipping } = useSkip(image.id, go);
@@ -165,6 +205,7 @@ export function ScaleStep({ image, field, settings, units, view, setView, go }: 
   const [lengthM, setLengthM] = useState(settings.scale.line_length_m);
   const [drag, setDrag] = useState<{ a: Pt; b: Pt } | null>(null);
   const dragStart = useRef<Pt | null>(null);
+  const adding = useRef(false); // a double click must not mark a ball twice
   const [pending, setPending] = useState<{ a: Pt; b: Pt } | null>(null);
   const [hot, setHot] = useState<number | null>(null);
   const [guide, setGuide] = useState(true);
@@ -187,24 +228,39 @@ export function ScaleStep({ image, field, settings, units, view, setView, go }: 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const onUp = async (pt: Pt, scale: number) => {
+  const addBall = async (at: Pt, how: { radius_px: number } | { reach_px: number }) => {
+    if (adding.current) return;
+    adding.current = true;
+    try {
+      const r = await add.mutateAsync({ kind: "sphere", cx: at.x, cy: at.y, diameter_m: diameterM, reach_px: 0, snap: true, ...how });
+      if ((r.meta as Meta).snapped === false) notifyDone("No clear ball edge was found here, so the circle is used as drawn.");
+    } catch (err) {
+      notifyError(err, "Could not add the ball");
+    } finally {
+      adding.current = false;
+    }
+  };
+
+  const resizeBall = (id: number, m: number, all: boolean) =>
+    resize.mutate({ id, diameter_m: m, all_balls: all }, { onError: (e) => notifyError(e, "Could not change the diameter") });
+
+  const onUp = async (pt: Pt, scale: number, evt: MouseEvent) => {
     const a = dragStart.current;
     dragStart.current = null;
     if (!a) return;
     const d = { a, b: pt };
     setDrag(null);
     const len = dist(d.a, d.b);
-    if (len * scale < 6) return; // a click, not a drag
+    if (len * scale < 6) {
+      // a click, not a drag
+      if (tool === "ball") await addBall(d.a, { reach_px: closeReach(evt) / scale });
+      return;
+    }
     if (tool === "line") {
       setPending(d);
       return;
     }
-    try {
-      const r = await add.mutateAsync({ kind: "sphere", cx: d.a.x, cy: d.a.y, radius_px: len, diameter_m: diameterM, snap: true });
-      if ((r.meta as Meta).snapped === false) notifyDone("No clear ball edge was found here, so the circle is used as drawn.");
-    } catch (err) {
-      notifyError(err, "Could not add the ball");
-    }
+    await addBall(d.a, { radius_px: len });
   };
 
   const addLine = async (e: FormEvent) => {
@@ -257,6 +313,9 @@ export function ScaleStep({ image, field, settings, units, view, setView, go }: 
 
   const residuals = field?.ok && field.n_refs >= 3 ? (field.residuals_rel ?? []) : [];
   const live = drag ?? pending;
+  const balls = (refs ?? []).filter((r) => r.kind === "sphere").map((r) => Number((r.meta as Meta).diameter_m));
+  const ballsDiffer = balls.some((m) => Math.abs(m - balls[0]) > 1e-6);
+  const outdated = inUse?.status === "done" && scaleChanged(inUse.scale, field);
   const assumed = field?.ok && field.source === "default";
   const sceneInput = (label: string, m: number, onM: (m: number) => void) => (
     <NumberInput label={label} suffix={` ${su.unit}`} min={0.1} max={1000} decimalScale={2} step={0.5}
@@ -326,6 +385,21 @@ export function ScaleStep({ image, field, settings, units, view, setView, go }: 
           </div>
         ) : null}
 
+        {outdated ? (
+          <div className="callout" role="status">
+            <strong>Run the detection again</strong>
+            <p className="small">
+              The scale has changed since this photo was measured. Its results keep the old scale until you detect the
+              fragments again.
+            </p>
+            <div>
+              <Button size="compact-sm" variant="default" onClick={() => go("detect")}>
+                Go to Detect
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         <SegmentedControl fullWidth value={tool} onChange={(v) => setTool(v as Tool)}
           data={[
             { value: "ball", label: "Draw a ball" },
@@ -337,12 +411,12 @@ export function ScaleStep({ image, field, settings, units, view, setView, go }: 
           <div className="stack">
             <p className="small muted">
               {tool === "ball"
-                ? `Drag from the centre of a ball to its edge. The outline then snaps to the ball.${touch ? " Zoom in with two fingers first." : ""}`
+                ? `${touch ? "Tap" : "Click"} a ball: its outline is found by its colour (${settings.scale.sphere_color}). If that fails, drag from the centre of the ball to its edge.${touch ? " Zoom in with two fingers first." : ""}`
                 : touch
-                  ? "Drag to move the photo, and zoom with two fingers. To mark a ball by hand, choose Draw a ball."
+                  ? "Drag to move the photo, and zoom with two fingers. To mark a ball, choose Draw a ball."
                   : "Drag to move the photo. Scroll to zoom."}
             </p>
-            <NumberInput label="Ball diameter" suffix={` ${units}`} min={1} decimalScale={units === "in" ? 2 : 0}
+            <NumberInput label="Ball diameter" description="For the balls you mark or find next." suffix={` ${units}`} min={1} decimalScale={units === "in" ? 2 : 0}
               value={Number((diameterM * f).toFixed(units === "in" ? 2 : 0))}
               onChange={(v) => {
                 const n = Number(v);
@@ -428,7 +502,21 @@ export function ScaleStep({ image, field, settings, units, view, setView, go }: 
                   <li key={r.id} onMouseEnter={() => setHot(r.id)} onMouseLeave={() => setHot(null)}>
                     <span className="ref-num">{i + 1}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div>{refName(r, units)}</div>
+                      {r.kind === "sphere" ? (
+                        <div className="ball-row">
+                          <span>Ball</span>
+                          <BallSize key={Number((r.meta as Meta).diameter_m)} n={i + 1} units={units}
+                            diameterM={Number((r.meta as Meta).diameter_m)} onSave={(m) => resizeBall(r.id, m, false)} />
+                          {ballsDiffer ? (
+                            <Button size="compact-sm" variant="subtle" color="graphite" loading={resize.isPending}
+                              onClick={() => resizeBall(r.id, Number((r.meta as Meta).diameter_m), true)}>
+                              Apply to all balls
+                            </Button>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <div>{refName(r, units)}</div>
+                      )}
                       <div className="small muted">
                         {pxSize(r.k, units)}
                         {r.source === "auto" ? ", found automatically" : r.source === "default" ? ", default scale" : ""}

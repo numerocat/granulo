@@ -121,7 +121,8 @@ never put it on the public internet like this.
 2. **Photos.** JPEG, PNG, WebP, TIFF or HEIC. Five or more per project are recommended.
 3. **Each photo** has five steps. *Skip this step (use the default)* skips one; *Use defaults for all steps* skips
    them all.
-   - **Scale:** confirm the balls the app found, click them, draw a known length, or set the scale by hand.
+   - **Scale:** confirm the balls the app found or click them in the photo, and set their diameter (0.25 m unless you
+     change it); or draw a known length, or set the scale by hand. After a change of scale, detect again.
    - **Area:** keep the default area (the whole photo less what is clearly not rock), or edit its outline.
    - **Detect:** run the engine in the background; you can carry on with other photos.
    - **Review:** the photo and its outlines side by side; correct the outlines in either.

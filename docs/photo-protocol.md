@@ -71,8 +71,8 @@ How to take photos that Granulo can measure well. It is written for the people w
 - Create a project in Granulo for the pile (for example `3480-127`), then upload the photos to it.
 - Upload the **original files**, not screenshots or copies sent by messaging apps, which shrink the photo and remove
   its information.
-- In the app, confirm the two balls it finds (or click them), accept or reject the suggested exclusions, and start the
-  analysis. Review the outlines of the largest fragments: they carry most of the mass.
+- In the app, confirm the two balls it finds (or click them) and their diameter, accept or reject the suggested
+  exclusions, and start the analysis. Review the outlines of the largest fragments: they carry most of the mass.
 
 ## Getting the most from the results
 

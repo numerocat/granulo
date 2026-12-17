@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Analysis, Engine } from "./api";
+import type { Analysis, Engine, ScaleField } from "./api";
 import {
   deepMerge,
   diff,
@@ -28,6 +28,7 @@ import {
   latestRevision,
   polygonArea,
   type Rgba,
+  scaleChanged,
   selectionPixels,
 } from "./workspace/tools";
 
@@ -51,6 +52,23 @@ describe("format", () => {
     expect(pxSize(400)).toBe("1 px = 2.5 mm");
     expect(pxSize(50)).toBe("1 px = 20 mm");
     expect(pxSize(0)).toBe("-");
+  });
+});
+
+describe("scale of a finished detection", () => {
+  const field = { ok: true, n_refs: 2, a: 110, bx: 0, by: 0.45 } as ScaleField;
+
+  it("is the photo's scale until a reference changes", () => {
+    expect(scaleChanged({ a: 110, bx: 0, by: 0.45 }, field)).toBe(false);
+    expect(scaleChanged({ a: 110 * (1 + 1e-12), bx: 0, by: 0.45 }, field)).toBe(false);
+    expect(scaleChanged({ a: 55, bx: 0, by: 0.225 }, field)).toBe(true);
+    expect(scaleChanged({ a: 110, bx: 0, by: 0.46 }, field)).toBe(true);
+  });
+
+  it("is not called changed when either scale is unknown", () => {
+    expect(scaleChanged({}, field)).toBe(false);
+    expect(scaleChanged(undefined, field)).toBe(false);
+    expect(scaleChanged({ a: 55 }, undefined)).toBe(false);
   });
 });
 

@@ -593,8 +593,9 @@ export function DetailsTab({ project, settings }: { project: Project; settings: 
           {overridden
             ? "This project changes some of the site settings."
             : "This project uses the site settings. Changes here apply to this project only."}{" "}
-          Size curve, model and reporting changes show at once; engine and scale changes apply the next time photos
-          are analysed.
+          Size curve, model and reporting changes show at once. An engine change applies to the next detection. Ball
+          size, ball colour and default scale widths apply to photos added from now on: for a photo that is already
+          here, change the scale in its Scale step, then detect again.
         </p>
         <SettingsForm key={JSON.stringify(settings)} value={settings} saving={update.isPending} onSave={saveSettings}
           extraActions={

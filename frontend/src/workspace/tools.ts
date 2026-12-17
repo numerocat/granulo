@@ -37,6 +37,18 @@ export function kAtFn(field: ScaleField | undefined): ((p: Pt) => number | null)
   };
 }
 
+/** True when the photo's scale is no longer the one a detection was measured with. */
+export function scaleChanged(used: Record<string, unknown> | undefined, field: ScaleField | undefined): boolean {
+  if (!used || !field?.ok || field.a == null || typeof used.a !== "number") return false;
+  const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+  const tol = 1e-6 * Math.max(Math.abs(field.a), Math.abs(used.a), 1);
+  return !(
+    near(used.a, field.a, tol) &&
+    near(Number(used.bx ?? 0), field.bx ?? 0, 1e-9 + tol / 1000) &&
+    near(Number(used.by ?? 0), field.by ?? 0, 1e-9 + tol / 1000)
+  );
+}
+
 /**
  * How long a detection took, in seconds: the recorded run time, else the engine's own total plus
  * measuring (older runs). Stage timings overlap, so they are never added up. Null when unknown.

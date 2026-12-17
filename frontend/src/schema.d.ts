@@ -325,6 +325,8 @@ export interface paths {
         /**
          * Add Ref
          * @description Add a reference drawn in the photo (coordinates in photo pixels). It replaces the default scale.
+         *
+         *     A ball without a radius is one that was clicked: its outline is found by the ball colour in the settings.
          */
         post: operations["add_ref_api_v1_images__image_id__scale_refs_post"];
         delete?: never;
@@ -370,7 +372,13 @@ export interface paths {
         delete: operations["delete_ref_api_v1_scale_refs__ref_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Set Ball Size
+         * @description Set the real diameter of a ball, or of every ball of the photo. Returns the balls changed.
+         *
+         *     The scale follows at once. Detections already made keep the scale they were measured with.
+         */
+        patch: operations["set_ball_size_api_v1_scale_refs__ref_id__patch"];
         trace?: never;
     };
     "/api/v1/images/{image_id}/scale-refs/detect": {
@@ -971,6 +979,17 @@ export interface components {
             ][];
             /** Marker Size M */
             marker_size_m?: number | null;
+        };
+        /** BallSizeIn */
+        BallSizeIn: {
+            /** Diameter M */
+            diameter_m: number;
+            /**
+             * All Balls
+             * @description Give every ball of the photo this diameter
+             * @default false
+             */
+            all_balls: boolean;
         };
         /** BandOut */
         BandOut: {
@@ -1942,8 +1961,17 @@ export interface components {
             cx: number;
             /** Cy */
             cy: number;
-            /** Radius Px */
-            radius_px: number;
+            /**
+             * Radius Px
+             * @description Radius of the drawn circle. Without it the ball at (cx, cy) is found by its colour
+             */
+            radius_px?: number | null;
+            /**
+             * Reach Px
+             * @description Without a radius: how far outside the ball the point may be, in photo pixels
+             * @default 0
+             */
+            reach_px: number;
             /**
              * Diameter M
              * @description Default: project setting
@@ -2871,6 +2899,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_ball_size_api_v1_scale_refs__ref_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BallSizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScaleRefOut"][];
+                };
             };
             /** @description Validation Error */
             422: {

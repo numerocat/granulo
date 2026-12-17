@@ -158,6 +158,45 @@ def test_scale_detection_and_field(env, pile, pile_png):
     assert len(env.client.get(f"/api/v1/images/{im['id']}/scale-refs").json()) == 2
 
 
+def test_click_a_ball_and_change_its_size(env, pile_png):
+    c = env.client
+    _, im = ready_image(env, pile_png)
+    refs, field = f"/api/v1/images/{im['id']}/scale-refs", f"/api/v1/images/{im['id']}/scale-field"
+    far, near = sorted(c.get(refs).json(), key=lambda r: r["y"])
+    click = {"kind": "sphere", "cx": far["x"] + 2, "cy": far["y"] - 2}
+
+    r = c.post(refs, json=click)
+    assert r.status_code == 409 and "already marked" in r.json()["detail"]
+    c.delete(f"/api/v1/scale-refs/{far['id']}")
+    r = c.post(refs, json={**click, "cx": 5, "cy": 5, "reach_px": 1e6})  # the reach has a limit
+    assert r.status_code == 422 and "No magenta ball" in r.json()["detail"]
+    assert len(c.get(refs).json()) == 1  # nothing was added
+    r = c.post(refs, json={**click, "diameter_m": 0.5})
+    assert r.status_code == 201, r.text
+    ball = r.json()
+    assert ball["source"] == "manual" and ball["meta"]["diameter_m"] == 0.5
+    assert ball["k"] == pytest.approx(far["k"] / 2, rel=0.01)
+
+    # one ball, then every ball: the scale follows at once
+    r = c.patch(f"/api/v1/scale-refs/{ball['id']}", json={"diameter_m": 0.25})
+    assert [b["id"] for b in r.json()] == [ball["id"]] and r.json()[0]["k"] == pytest.approx(
+        far["k"], rel=0.01
+    )
+    before = c.get(field).json()
+    r = c.patch(f"/api/v1/scale-refs/{ball['id']}", json={"diameter_m": 0.5, "all_balls": True})
+    assert len(r.json()) == 2 and {b["meta"]["diameter_m"] for b in r.json()} == {0.5}
+    after = c.get(field).json()
+    assert after["k_min"] == pytest.approx(before["k_min"] / 2) and after["k_max"] == pytest.approx(
+        before["k_max"] / 2
+    )
+
+    assert c.patch(f"/api/v1/scale-refs/{near['id']}", json={"diameter_m": 0}).status_code == 422
+    line = c.post(
+        refs, json={"kind": "line", "x1": 100, "y1": 300, "x2": 400, "y2": 300, "length_m": 1}
+    ).json()
+    assert c.patch(f"/api/v1/scale-refs/{line['id']}", json={"diameter_m": 0.3}).status_code == 422
+
+
 def test_analysis_needs_a_scale_when_the_default_scale_is_off(env, pile_png):
     b = new_project(env.client, settings={"scale": {"use_default": False}})
     im = upload(env.client, b["id"], ("pile.png", pile_png, "image/png"))["images"][0]

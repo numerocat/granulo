@@ -346,6 +346,17 @@ a {
   border-bottom: 1px solid var(--rule);
 }
 
+.ball-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ball-size {
+  width: 96px;
+}
+
 /* --- photo grid -------------------------------------------------------------------- */
 .photo-grid {
   display: grid;

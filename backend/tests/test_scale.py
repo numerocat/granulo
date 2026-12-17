@@ -15,6 +15,7 @@ from granulo.scale import (
     detect_spheres,
     fit_scale_field,
     line_ref,
+    sphere_at,
     sphere_ref,
 )
 
@@ -118,6 +119,17 @@ def test_detects_magenta_balls_and_uses_minor_axis():
         assert e.major == pytest.approx(major, rel=0.02)
     ref = sphere_ref(found[1].cx, found[1].cy, found[1].minor, 0.25, major_px=found[1].major)
     assert ref.k == pytest.approx(120.0 / 0.25, rel=0.02)
+
+
+def test_a_click_finds_the_ball_under_it():
+    img = _ball_image([(200.0, 150.0, 66.0, 60.0, 30.0), (650.0, 520.0, 130.0, 120.0, 80.0)])
+    near = sphere_at(img, 690, 500, "magenta")  # off-centre, inside the ball
+    assert near.refined and (near.cx, near.cy) == (pytest.approx(650, abs=0.8), pytest.approx(520, abs=0.8))
+    assert near.minor == pytest.approx(120.0, rel=0.02)
+    assert sphere_at(img, 200, 195, "magenta") is None  # just outside the ball
+    assert sphere_at(img, 200, 195, "magenta", reach_px=20).minor == pytest.approx(60.0, rel=0.02)
+    assert sphere_at(img, 420, 330, "magenta", reach_px=20) is None  # rock
+    assert sphere_at(img, 650, 520, "blue") is None  # another ball colour
 
 
 def test_no_balls_found_in_plain_rock_texture():
