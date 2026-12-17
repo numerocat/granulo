@@ -1,0 +1,72 @@
+[project]
+name = "granulo"
+version = "0.1.0"
+description = "Rock-fragmentation granulometry from photos of blasted rock"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "opencv-python-headless>=4.10",
+    "scikit-image>=0.24",
+    "pillow>=11.0",
+    "pillow-heif>=0.20",
+    "pydantic>=2.9",
+    "fastapi[standard-no-fastapi-cloud-cli]>=0.135",
+    "sqlmodel>=0.0.24",
+    "alembic>=1.14",
+    "typer>=0.15",
+    "xlsxwriter>=3.2",
+    "jinja2>=3.1",
+    "tomli-w>=1.1",
+    "psutil>=6.0",
+    "torch>=2.5",
+    "torchvision>=0.20",
+    "transformers>=4.56",
+    "asyncer>=0.0.20",
+]
+
+[project.optional-dependencies]
+# Cellpose-SAM engine and the repo-level training kit. Optional because of licensing
+# (see README: base models were trained on CC-BY-NC data) and because it is slow on CPU.
+cellpose = ["cellpose>=4.2"]
+
+[project.scripts]
+granulo = "granulo.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.8", "httpx>=0.28", "openpyxl>=3.1"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/granulo"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[tool.fastapi]
+entrypoint = "granulo.api:app"
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+src = ["backend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+ignore = ["E501", "B008"]

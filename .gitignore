@@ -1,0 +1,30 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data (database, uploads, results)
+data/
+
+# Model weights (downloaded or trained): keep the metadata, ignore the weights
+models/builtin/*
+!models/builtin/.gitkeep
+models/custom/*/*
+!models/custom/*/model.json
+
+# Training kit working folders
+training/data/
+training/runs/
+
+# Frontend
+node_modules/
+# frontend/dist is committed on purpose, so running the app needs no Node.js
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
